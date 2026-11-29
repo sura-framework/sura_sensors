@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <cstdint>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -38,6 +40,7 @@ public:
 private:
   bool should_publish_joint(const std::string & joint_name) const;
   void joint_state_callback(const sensor_msgs::msg::JointState::SharedPtr msg);
+  void check_alpha_timeout();
 
   std::string input_topic_;
   std::string output_topic_;
@@ -47,6 +50,9 @@ private:
 
   rclcpp_lifecycle::LifecyclePublisher<sensor_msgs::msg::JointState>::SharedPtr publisher_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr subscription_;
+  rclcpp::TimerBase::SharedPtr timeout_timer_;
+  std::atomic<int64_t> last_alpha_received_ns_{0};
+  std::atomic<bool> timeout_warned_{false};
 };
 
 }  // namespace sura_sensors

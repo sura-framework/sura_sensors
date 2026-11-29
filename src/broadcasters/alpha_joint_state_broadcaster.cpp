@@ -1,6 +1,7 @@
 #include "sura_sensors/broadcasters/alpha_joint_state_broadcaster.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <functional>
 #include <pluginlib/class_list_macros.hpp>
@@ -62,6 +63,10 @@ controller_interface::CallbackReturn AlphaJointStateBroadcaster::on_configure(
   subscription_ = get_node()->create_subscription<sensor_msgs::msg::JointState>(
     input_topic_, rclcpp::SystemDefaultsQoS(),
     std::bind(&AlphaJointStateBroadcaster::joint_state_callback, this, std::placeholders::_1));
+  timeout_timer_ = get_node()->create_wall_timer(
+    std::chrono::milliseconds(100),
+    std::bind(&AlphaJointStateBroadcaster::check_alpha_timeout, this));
+  timeout_timer_->cancel();
 
   RCLCPP_INFO(
     get_node()->get_logger(),
@@ -81,12 +86,19 @@ controller_interface::CallbackReturn AlphaJointStateBroadcaster::on_activate(
   }
 
   publisher_->on_activate();
+  last_alpha_received_ns_.store(std::chrono::duration_cast<std::chrono::nanoseconds>(
+    std::chrono::steady_clock::now().time_since_epoch()).count());
+  timeout_warned_.store(false);
+  timeout_timer_->reset();
   return controller_interface::CallbackReturn::SUCCESS;
 }
 
 controller_interface::CallbackReturn AlphaJointStateBroadcaster::on_deactivate(
   const rclcpp_lifecycle::State &)
 {
+  if (timeout_timer_) {
+    timeout_timer_->cancel();
+  }
   if (publisher_) {
     publisher_->on_deactivate();
   }
@@ -112,6 +124,22 @@ bool AlphaJointStateBroadcaster::should_publish_joint(const std::string & joint_
     [&joint_name](const std::string & substring) {
       return !substring.empty() && joint_name.find(substring) != std::string::npos;
     });
+}
+
+void AlphaJointStateBroadcaster::check_alpha_timeout()
+{
+  if (!publisher_ || !publisher_->is_activated()) {
+    return;
+  }
+  const auto now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+    std::chrono::steady_clock::now().time_since_epoch()).count();
+  if (now_ns - last_alpha_received_ns_.load() >= 1000000000LL &&
+      !timeout_warned_.exchange(true)) {
+    RCLCPP_WARN(
+      get_node()->get_logger(),
+      "No Alpha JointState messages received on '%s' for at least 1 second",
+      input_topic_.c_str());
+  }
 }
 
 void AlphaJointStateBroadcaster::joint_state_callback(
@@ -146,12 +174,12 @@ void AlphaJointStateBroadcaster::joint_state_callback(
   }
 
   if (filtered_msg.name.empty()) {
-    RCLCPP_WARN_THROTTLE(
-      get_node()->get_logger(), *get_node()->get_clock(), 5000,
-      "No alpha joints found in incoming JointState message");
     return;
   }
 
+  last_alpha_received_ns_.store(std::chrono::duration_cast<std::chrono::nanoseconds>(
+    std::chrono::steady_clock::now().time_since_epoch()).count());
+  timeout_warned_.store(false);
   publisher_->publish(filtered_msg);
 }
 
