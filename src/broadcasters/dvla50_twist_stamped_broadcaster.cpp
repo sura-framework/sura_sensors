@@ -138,6 +138,11 @@ controller_interface::return_type DvlA50TwistStampedBroadcaster::update(
     min_linear_velocity_covariance_,
     max_linear_velocity_covariance_);
 
+  // A sensor that is down has NaN in its states: do not publish it.
+  if (!std::isfinite(vx)) {
+    return controller_interface::return_type::OK;
+  }
+
   auto & msg = publisher_->message();
   msg.header.stamp = time;
   msg.header.frame_id = frame_id_;

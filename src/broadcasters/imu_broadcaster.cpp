@@ -1,5 +1,6 @@
 #include "sura_sensors/broadcasters/imu_broadcaster.hpp"
 
+#include <cmath>
 #include <memory>
 
 #include <pluginlib/class_list_macros.hpp>
@@ -95,6 +96,11 @@ controller_interface::return_type ImuBroadcaster::update(
   }
 
   if (state_interfaces_.size() != 12) {
+    return controller_interface::return_type::OK;
+  }
+
+  // A sensor that is down has NaN in its states: do not publish it.
+  if (!std::isfinite(state_interfaces_[4].get_value())) {
     return controller_interface::return_type::OK;
   }
 

@@ -1,5 +1,6 @@
 #include "sura_sensors/broadcasters/dvl75_altitude_broadcaster.hpp"
 
+#include <cmath>
 #include <memory>
 
 #include <pluginlib/class_list_macros.hpp>
@@ -93,6 +94,11 @@ controller_interface::return_type Dvl75AltitudeBroadcaster::update(
   }
 
   const double altitude = state_interfaces_[0].get_value();
+
+  // A sensor that is down has NaN in its states: do not publish it.
+  if (!std::isfinite(altitude)) {
+    return controller_interface::return_type::OK;
+  }
 
   auto & msg = publisher_->message();
   msg.header.stamp = time;

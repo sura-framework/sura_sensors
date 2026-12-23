@@ -125,6 +125,11 @@ controller_interface::return_type DvlA50Broadcaster::update(
     return controller_interface::return_type::OK;
   }
 
+  // A sensor that is down has NaN in its states: do not publish it.
+  if (!std::isfinite(state_interfaces_[0].get_value())) {
+    return controller_interface::return_type::OK;
+  }
+
   auto & msg = publisher_->message();
   msg.header.stamp = time;
   msg.header.frame_id = frame_id_;

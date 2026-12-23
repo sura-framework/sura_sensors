@@ -140,6 +140,11 @@ controller_interface::return_type BatteryBroadcaster::update(
   const double current = state_interfaces_[1].get_value();
   const double present = state_interfaces_[2].get_value();
 
+  // A sensor that is down has NaN in its states: do not publish it.
+  if (!std::isfinite(voltage)) {
+    return controller_interface::return_type::OK;
+  }
+
   auto & msg = publisher_->message();
   msg.header.stamp = time;
   msg.header.frame_id = frame_id_;
@@ -154,7 +159,7 @@ controller_interface::return_type BatteryBroadcaster::update(
   msg.power_supply_technology =
     sensor_msgs::msg::BatteryState::POWER_SUPPLY_TECHNOLOGY_LION;
 
-  if (!std::isfinite(voltage) || !std::isfinite(current)) {
+  if (!std::isfinite(current)) {
     msg.percentage = std::numeric_limits<float>::quiet_NaN();
     msg.power_supply_status =
       sensor_msgs::msg::BatteryState::POWER_SUPPLY_STATUS_UNKNOWN;

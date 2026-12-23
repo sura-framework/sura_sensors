@@ -70,6 +70,8 @@ controller_interface::CallbackReturn MultibeamBroadcaster::on_init()
   try {
     auto_declare<std::string>("sensor_name", "multibeam_sensor");
     auto_declare<std::string>("frame_id", "blueboat/multibeam_link");
+    // It must match the `debug` parameter of the sensor in the URDF. sura_bringup sets both.
+    auto_declare<bool>("debug", false);
     auto_declare<std::string>("points_topic", "sensors/multibeam/points");
     auto_declare<std::string>("ping_topic", "sensors/multibeam/ping");
     auto_declare<std::string>("up_vector_topic", "sensors/multibeam/attitude/up_vector");
@@ -96,7 +98,7 @@ MultibeamBroadcaster::state_interface_configuration() const
   const auto sensor_name = get_node()->get_parameter("sensor_name").as_string();
   return {
     controller_interface::interface_configuration_type::INDIVIDUAL,
-    state_names(sensor_name)};
+    state_names(sensor_name, get_node()->get_parameter("debug").as_bool())};
 }
 
 controller_interface::CallbackReturn MultibeamBroadcaster::on_configure(
@@ -104,6 +106,7 @@ controller_interface::CallbackReturn MultibeamBroadcaster::on_configure(
 {
   sensor_name_ = get_node()->get_parameter("sensor_name").as_string();
   frame_id_ = get_node()->get_parameter("frame_id").as_string();
+  debug_ = get_node()->get_parameter("debug").as_bool();
   points_topic_ = resolve_topic(get_node()->get_parameter("points_topic").as_string());
   ping_topic_ = resolve_topic(get_node()->get_parameter("ping_topic").as_string());
   up_vector_topic_ = resolve_topic(get_node()->get_parameter("up_vector_topic").as_string());
@@ -112,21 +115,23 @@ controller_interface::CallbackReturn MultibeamBroadcaster::on_configure(
   publish_period_s_ = get_node()->get_parameter("publish_period_s").as_double();
   stale_timeout_s_ = get_node()->get_parameter("stale_timeout_s").as_double();
 
-  ping_pub_ = get_node()->create_publisher<sura_msgs::msg::MultibeamPing>(
-    ping_topic_,
-    rclcpp::SensorDataQoS());
   points_pub_ = get_node()->create_publisher<sensor_msgs::msg::PointCloud2>(
     points_topic_,
     rclcpp::SensorDataQoS());
-  up_vector_pub_ = get_node()->create_publisher<geometry_msgs::msg::Vector3Stamped>(
-    up_vector_topic_,
-    rclcpp::SensorDataQoS());
-  temperature_pub_ = get_node()->create_publisher<sensor_msgs::msg::Temperature>(
-    temperature_topic_,
-    rclcpp::SensorDataQoS());
-  pressure_pub_ = get_node()->create_publisher<sensor_msgs::msg::FluidPressure>(
-    pressure_topic_,
-    rclcpp::SensorDataQoS());
+  if (debug_) {
+    ping_pub_ = get_node()->create_publisher<sura_msgs::msg::MultibeamPing>(
+      ping_topic_,
+      rclcpp::SensorDataQoS());
+    up_vector_pub_ = get_node()->create_publisher<geometry_msgs::msg::Vector3Stamped>(
+      up_vector_topic_,
+      rclcpp::SensorDataQoS());
+    temperature_pub_ = get_node()->create_publisher<sensor_msgs::msg::Temperature>(
+      temperature_topic_,
+      rclcpp::SensorDataQoS());
+    pressure_pub_ = get_node()->create_publisher<sensor_msgs::msg::FluidPressure>(
+      pressure_topic_,
+      rclcpp::SensorDataQoS());
+  }
   diagnostics_pub_ = get_node()->create_publisher<diagnostic_msgs::msg::DiagnosticArray>(
     "/diagnostics",
     10);
@@ -139,7 +144,7 @@ controller_interface::CallbackReturn MultibeamBroadcaster::on_configure(
 controller_interface::CallbackReturn MultibeamBroadcaster::on_activate(
   const rclcpp_lifecycle::State &)
 {
-  expected_state_count_ = state_names(sensor_name_).size();
+  expected_state_count_ = state_names(sensor_name_, debug_).size();
   if (state_interfaces_.size() != expected_state_count_) {
     RCLCPP_ERROR(
       get_node()->get_logger(),
@@ -149,11 +154,13 @@ controller_interface::CallbackReturn MultibeamBroadcaster::on_activate(
     return controller_interface::CallbackReturn::ERROR;
   }
 
-  ping_pub_->on_activate();
   points_pub_->on_activate();
-  up_vector_pub_->on_activate();
-  temperature_pub_->on_activate();
-  pressure_pub_->on_activate();
+  if (debug_) {
+    ping_pub_->on_activate();
+    up_vector_pub_->on_activate();
+    temperature_pub_->on_activate();
+    pressure_pub_->on_activate();
+  }
   return controller_interface::CallbackReturn::SUCCESS;
 }
 
@@ -188,56 +195,66 @@ controller_interface::return_type MultibeamBroadcaster::update(
 
   Snapshot snapshot;
   std::size_t i = 0;
-  snapshot.ping_sequence = read_counter(value_at(state_interfaces_, i++));
-  const auto sec = static_cast<int32_t>(std::llround(value_at(state_interfaces_, i++)));
-  const auto nsec = u32_value(value_at(state_interfaces_, i++));
-  snapshot.reception_time = sec == 0 && nsec == 0 ? time : rclcpp::Time(sec, nsec, RCL_ROS_TIME);
-  snapshot.ping_number = u32_value(value_at(state_interfaces_, i++));
-  snapshot.power_up_time_ms = u32_value(value_at(state_interfaces_, i++));
-  const auto device_utc_time_ms_hi = value_at(state_interfaces_, i++);
-  const auto device_utc_time_ms_lo = value_at(state_interfaces_, i++);
-  snapshot.device_utc_time_ms = read_u64(device_utc_time_ms_hi, device_utc_time_ms_lo);
-  snapshot.listening_time_s = static_cast<float>(value_at(state_interfaces_, i++));
-  snapshot.sound_speed_m_s = static_cast<float>(value_at(state_interfaces_, i++));
-  snapshot.acoustic_frequency_hz = u32_value(value_at(state_interfaces_, i++));
-  snapshot.pulse_duration_s = static_cast<float>(value_at(state_interfaces_, i++));
-  snapshot.flags = u32_value(value_at(state_interfaces_, i++));
-  snapshot.reported_detection_count = u16_value(value_at(state_interfaces_, i++));
-  snapshot.stored_detection_count = u16_value(value_at(state_interfaces_, i++));
-  snapshot.truncated = value_at(state_interfaces_, i++) > 0.5;
+  // A sensor that could not be started has NaN in its states: report it as disconnected.
+  if (std::isfinite(value_at(state_interfaces_, 0))) {
+    snapshot.ping_sequence = read_counter(value_at(state_interfaces_, i++));
+    const auto sec = static_cast<int32_t>(std::llround(value_at(state_interfaces_, i++)));
+    const auto nsec = u32_value(value_at(state_interfaces_, i++));
+    snapshot.reception_time =
+      sec == 0 && nsec == 0 ? time : rclcpp::Time(sec, nsec, RCL_ROS_TIME);
+    snapshot.sound_speed_m_s = static_cast<float>(value_at(state_interfaces_, i++));
+    snapshot.reported_detection_count = u16_value(value_at(state_interfaces_, i++));
+    snapshot.stored_detection_count = u16_value(value_at(state_interfaces_, i++));
+    snapshot.truncated = value_at(state_interfaces_, i++) > 0.5;
 
-  for (auto & detection : snapshot.detections) {
-    detection.angle_rad = static_cast<float>(value_at(state_interfaces_, i++));
-    detection.time_of_flight_s = static_cast<float>(value_at(state_interfaces_, i++));
-    detection.power = static_cast<float>(value_at(state_interfaces_, i++));
-    detection.point_type = u8_value(value_at(state_interfaces_, i++));
-    detection.reserved = u32_value(value_at(state_interfaces_, i++));
+    for (auto & detection : snapshot.detections) {
+      detection.angle_rad = static_cast<float>(value_at(state_interfaces_, i++));
+      detection.time_of_flight_s = static_cast<float>(value_at(state_interfaces_, i++));
+      if (debug_) {
+        detection.power = static_cast<float>(value_at(state_interfaces_, i++));
+        detection.point_type = u8_value(value_at(state_interfaces_, i++));
+        detection.reserved = u32_value(value_at(state_interfaces_, i++));
+      }
+    }
+
+    snapshot.transport_state = static_cast<int>(std::llround(value_at(state_interfaces_, i++)));
+    snapshot.connected = value_at(state_interfaces_, i++) > 0.5;
+    snapshot.checksum_errors = read_counter(value_at(state_interfaces_, i++));
+    snapshot.malformed_packets = read_counter(value_at(state_interfaces_, i++));
+    snapshot.seconds_since_last_ping = value_at(state_interfaces_, i++);
+
+    if (debug_) {
+      snapshot.ping_number = u32_value(value_at(state_interfaces_, i++));
+      snapshot.power_up_time_ms = u32_value(value_at(state_interfaces_, i++));
+      const auto device_utc_time_ms_hi = value_at(state_interfaces_, i++);
+      const auto device_utc_time_ms_lo = value_at(state_interfaces_, i++);
+      snapshot.device_utc_time_ms = read_u64(device_utc_time_ms_hi, device_utc_time_ms_lo);
+      snapshot.listening_time_s = static_cast<float>(value_at(state_interfaces_, i++));
+      snapshot.acoustic_frequency_hz = u32_value(value_at(state_interfaces_, i++));
+      snapshot.pulse_duration_s = static_cast<float>(value_at(state_interfaces_, i++));
+      snapshot.flags = u32_value(value_at(state_interfaces_, i++));
+
+      snapshot.attitude_sequence = read_counter(value_at(state_interfaces_, i++));
+      snapshot.up_vector_x = static_cast<float>(value_at(state_interfaces_, i++));
+      snapshot.up_vector_y = static_cast<float>(value_at(state_interfaces_, i++));
+      snapshot.up_vector_z = static_cast<float>(value_at(state_interfaces_, i++));
+      i += 3;  // the times of the attitude are not published
+
+      snapshot.water_sequence = read_counter(value_at(state_interfaces_, i++));
+      snapshot.water_valid = value_at(state_interfaces_, i++) > 0.5;
+      snapshot.temperature_c = static_cast<float>(value_at(state_interfaces_, i++));
+      snapshot.pressure_bar = static_cast<float>(value_at(state_interfaces_, i++));
+
+      snapshot.valid_pings = read_counter(value_at(state_interfaces_, i++));
+      snapshot.reconnect_count = read_counter(value_at(state_interfaces_, i++));
+      snapshot.unknown_ids = read_counter(value_at(state_interfaces_, i++));
+      snapshot.truncated_pings = read_counter(value_at(state_interfaces_, i++));
+      snapshot.rx_bytes = read_counter(value_at(state_interfaces_, i++));
+      snapshot.tx_bytes = read_counter(value_at(state_interfaces_, i++));
+      snapshot.last_errno = static_cast<int>(std::llround(value_at(state_interfaces_, i++)));
+      snapshot.seconds_since_last_rx = value_at(state_interfaces_, i++);
+    }
   }
-
-  snapshot.attitude_sequence = read_counter(value_at(state_interfaces_, i++));
-  snapshot.up_vector_x = static_cast<float>(value_at(state_interfaces_, i++));
-  snapshot.up_vector_y = static_cast<float>(value_at(state_interfaces_, i++));
-  snapshot.up_vector_z = static_cast<float>(value_at(state_interfaces_, i++));
-  i += 3;
-
-  snapshot.water_sequence = read_counter(value_at(state_interfaces_, i++));
-  snapshot.water_valid = value_at(state_interfaces_, i++) > 0.5;
-  snapshot.temperature_c = static_cast<float>(value_at(state_interfaces_, i++));
-  snapshot.pressure_bar = static_cast<float>(value_at(state_interfaces_, i++));
-
-  snapshot.transport_state = static_cast<int>(std::llround(value_at(state_interfaces_, i++)));
-  snapshot.connected = value_at(state_interfaces_, i++) > 0.5;
-  snapshot.valid_pings = read_counter(value_at(state_interfaces_, i++));
-  snapshot.reconnect_count = read_counter(value_at(state_interfaces_, i++));
-  snapshot.checksum_errors = read_counter(value_at(state_interfaces_, i++));
-  snapshot.malformed_packets = read_counter(value_at(state_interfaces_, i++));
-  snapshot.unknown_ids = read_counter(value_at(state_interfaces_, i++));
-  snapshot.truncated_pings = read_counter(value_at(state_interfaces_, i++));
-  snapshot.rx_bytes = read_counter(value_at(state_interfaces_, i++));
-  snapshot.tx_bytes = read_counter(value_at(state_interfaces_, i++));
-  snapshot.last_errno = static_cast<int>(std::llround(value_at(state_interfaces_, i++)));
-  snapshot.seconds_since_last_rx = value_at(state_interfaces_, i++);
-  snapshot.seconds_since_last_ping = value_at(state_interfaces_, i++);
 
   // If the timer is reading the snapshot right now, it will be updated in the next cycle.
   const std::unique_lock<std::mutex> lock(snapshot_mutex_, std::try_to_lock);
@@ -247,62 +264,77 @@ controller_interface::return_type MultibeamBroadcaster::update(
   return controller_interface::return_type::OK;
 }
 
-std::vector<std::string> MultibeamBroadcaster::state_names(const std::string & sensor_name)
+std::vector<std::string> MultibeamBroadcaster::state_names(
+  const std::string & sensor_name,
+  const bool debug)
 {
+  // Same order as in update().
   std::vector<std::string> names = {
-    sensor_name + "/ping_sequence",
-    sensor_name + "/reception_time.sec",
-    sensor_name + "/reception_time.nanosec",
-    sensor_name + "/ping_number",
-    sensor_name + "/power_up_time_ms",
-    sensor_name + "/device_utc_time_ms_hi",
-    sensor_name + "/device_utc_time_ms_lo",
-    sensor_name + "/listening_time_s",
-    sensor_name + "/sound_speed_m_s",
-    sensor_name + "/acoustic_frequency_hz",
-    sensor_name + "/pulse_duration_s",
-    sensor_name + "/flags",
-    sensor_name + "/reported_detection_count",
-    sensor_name + "/stored_detection_count",
-    sensor_name + "/truncated",
+    "ping_sequence",
+    "reception_time.sec",
+    "reception_time.nanosec",
+    "sound_speed_m_s",
+    "reported_detection_count",
+    "stored_detection_count",
+    "truncated",
   };
 
   for (std::size_t i = 0; i < kMaxDetections; ++i) {
-    const auto prefix = sensor_name + "/detection_" + std::to_string(i) + ".";
+    const auto prefix = "detection_" + std::to_string(i) + ".";
     names.push_back(prefix + "angle_rad");
     names.push_back(prefix + "time_of_flight_s");
-    names.push_back(prefix + "power");
-    names.push_back(prefix + "point_type");
-    names.push_back(prefix + "reserved");
+    if (debug) {
+      names.push_back(prefix + "power");
+      names.push_back(prefix + "point_type");
+      names.push_back(prefix + "reserved");
+    }
   }
 
-  const std::vector<std::string> tail = {
-    sensor_name + "/attitude_sequence",
-    sensor_name + "/up_vector.x",
-    sensor_name + "/up_vector.y",
-    sensor_name + "/up_vector.z",
-    sensor_name + "/attitude_utc_time_ms_hi",
-    sensor_name + "/attitude_utc_time_ms_lo",
-    sensor_name + "/attitude_power_up_time_ms",
-    sensor_name + "/water_sequence",
-    sensor_name + "/water_valid",
-    sensor_name + "/temperature_c",
-    sensor_name + "/pressure_bar",
-    sensor_name + "/transport_state",
-    sensor_name + "/connected",
-    sensor_name + "/valid_pings",
-    sensor_name + "/reconnect_count",
-    sensor_name + "/checksum_errors",
-    sensor_name + "/malformed_packets",
-    sensor_name + "/unknown_ids",
-    sensor_name + "/truncated_pings",
-    sensor_name + "/rx_bytes",
-    sensor_name + "/tx_bytes",
-    sensor_name + "/last_errno",
-    sensor_name + "/seconds_since_last_rx",
-    sensor_name + "/seconds_since_last_ping",
-  };
-  names.insert(names.end(), tail.begin(), tail.end());
+  names.insert(
+    names.end(), {
+      "transport_state",
+      "connected",
+      "checksum_errors",
+      "malformed_packets",
+      "seconds_since_last_ping",
+    });
+
+  if (debug) {
+    names.insert(
+      names.end(), {
+        "ping_number",
+        "power_up_time_ms",
+        "device_utc_time_ms_hi",
+        "device_utc_time_ms_lo",
+        "listening_time_s",
+        "acoustic_frequency_hz",
+        "pulse_duration_s",
+        "flags",
+        "attitude_sequence",
+        "up_vector.x",
+        "up_vector.y",
+        "up_vector.z",
+        "attitude_utc_time_ms_hi",
+        "attitude_utc_time_ms_lo",
+        "attitude_power_up_time_ms",
+        "water_sequence",
+        "water_valid",
+        "temperature_c",
+        "pressure_bar",
+        "valid_pings",
+        "reconnect_count",
+        "unknown_ids",
+        "truncated_pings",
+        "rx_bytes",
+        "tx_bytes",
+        "last_errno",
+        "seconds_since_last_rx",
+      });
+  }
+
+  for (auto & name : names) {
+    name.insert(0, sensor_name + "/");
+  }
   return names;
 }
 
@@ -344,8 +376,15 @@ void MultibeamBroadcaster::publish_latest()
   publish_diagnostics(snapshot);
 
   if (snapshot.ping_sequence != 0U && snapshot.ping_sequence != last_published_ping_sequence_) {
-    publish_ping_and_points(snapshot);
+    publish_points(snapshot);
+    if (debug_) {
+      publish_ping(snapshot);
+    }
     last_published_ping_sequence_ = snapshot.ping_sequence;
+  }
+
+  if (!debug_) {
+    return;
   }
 
   if (snapshot.attitude_sequence != 0U && snapshot.attitude_sequence != last_published_attitude_sequence_) {
@@ -363,9 +402,51 @@ void MultibeamBroadcaster::publish_latest()
   }
 }
 
-void MultibeamBroadcaster::publish_ping_and_points(const Snapshot & snapshot)
+void MultibeamBroadcaster::publish_points(const Snapshot & snapshot)
 {
-  if (!ping_pub_ || !points_pub_ || !ping_pub_->is_activated() || !points_pub_->is_activated()) {
+  if (!points_pub_ || !points_pub_->is_activated()) {
+    return;
+  }
+
+  const auto count = std::min<std::size_t>(snapshot.stored_detection_count, kMaxDetections);
+  sensor_msgs::msg::PointCloud2 cloud;
+  cloud.header.stamp = snapshot.reception_time;
+  cloud.header.frame_id = frame_id_;
+  cloud.height = 1;
+  cloud.is_dense = true;
+  sensor_msgs::PointCloud2Modifier modifier(cloud);
+  modifier.setPointCloud2Fields(
+    6,
+    "x", 1, sensor_msgs::msg::PointField::FLOAT32,
+    "y", 1, sensor_msgs::msg::PointField::FLOAT32,
+    "z", 1, sensor_msgs::msg::PointField::FLOAT32,
+    "angle_rad", 1, sensor_msgs::msg::PointField::FLOAT32,
+    "time_of_flight_s", 1, sensor_msgs::msg::PointField::FLOAT32,
+    "range_m", 1, sensor_msgs::msg::PointField::FLOAT32);
+  modifier.resize(count);
+
+  sensor_msgs::PointCloud2Iterator<float> x(cloud, "x");
+  sensor_msgs::PointCloud2Iterator<float> y(cloud, "y");
+  sensor_msgs::PointCloud2Iterator<float> z(cloud, "z");
+  sensor_msgs::PointCloud2Iterator<float> angle(cloud, "angle_rad");
+  sensor_msgs::PointCloud2Iterator<float> tof(cloud, "time_of_flight_s");
+  sensor_msgs::PointCloud2Iterator<float> range_field(cloud, "range_m");
+
+  for (std::size_t i = 0; i < count; ++i, ++x, ++y, ++z, ++angle, ++tof, ++range_field) {
+    const float range = 0.5F * snapshot.sound_speed_m_s * snapshot.detections[i].time_of_flight_s;
+    *x = 0.0F;
+    *y = range * std::sin(snapshot.detections[i].angle_rad);
+    *z = -range * std::cos(snapshot.detections[i].angle_rad);
+    *angle = snapshot.detections[i].angle_rad;
+    *tof = snapshot.detections[i].time_of_flight_s;
+    *range_field = range;
+  }
+  points_pub_->publish(cloud);
+}
+
+void MultibeamBroadcaster::publish_ping(const Snapshot & snapshot)
+{
+  if (!ping_pub_ || !ping_pub_->is_activated()) {
     return;
   }
 
@@ -397,39 +478,6 @@ void MultibeamBroadcaster::publish_ping_and_points(const Snapshot & snapshot)
     ping.detections.push_back(detection);
   }
   ping_pub_->publish(ping);
-
-  sensor_msgs::msg::PointCloud2 cloud;
-  cloud.header = ping.header;
-  cloud.height = 1;
-  cloud.is_dense = true;
-  sensor_msgs::PointCloud2Modifier modifier(cloud);
-  modifier.setPointCloud2Fields(
-    6,
-    "x", 1, sensor_msgs::msg::PointField::FLOAT32,
-    "y", 1, sensor_msgs::msg::PointField::FLOAT32,
-    "z", 1, sensor_msgs::msg::PointField::FLOAT32,
-    "angle_rad", 1, sensor_msgs::msg::PointField::FLOAT32,
-    "time_of_flight_s", 1, sensor_msgs::msg::PointField::FLOAT32,
-    "range_m", 1, sensor_msgs::msg::PointField::FLOAT32);
-  modifier.resize(count);
-
-  sensor_msgs::PointCloud2Iterator<float> x(cloud, "x");
-  sensor_msgs::PointCloud2Iterator<float> y(cloud, "y");
-  sensor_msgs::PointCloud2Iterator<float> z(cloud, "z");
-  sensor_msgs::PointCloud2Iterator<float> angle(cloud, "angle_rad");
-  sensor_msgs::PointCloud2Iterator<float> tof(cloud, "time_of_flight_s");
-  sensor_msgs::PointCloud2Iterator<float> range_field(cloud, "range_m");
-
-  for (std::size_t i = 0; i < count; ++i, ++x, ++y, ++z, ++angle, ++tof, ++range_field) {
-    const float range = 0.5F * snapshot.sound_speed_m_s * snapshot.detections[i].time_of_flight_s;
-    *x = 0.0F;
-    *y = range * std::sin(snapshot.detections[i].angle_rad);
-    *z = -range * std::cos(snapshot.detections[i].angle_rad);
-    *angle = snapshot.detections[i].angle_rad;
-    *tof = snapshot.detections[i].time_of_flight_s;
-    *range_field = range;
-  }
-  points_pub_->publish(cloud);
 }
 
 void MultibeamBroadcaster::publish_attitude(const Snapshot & snapshot)
@@ -493,21 +541,27 @@ void MultibeamBroadcaster::publish_diagnostics(const Snapshot & snapshot)
   status.values = {
     key_value("connected", snapshot.connected ? "true" : "false"),
     key_value("transport_state", transport_state_name(snapshot.transport_state)),
-    key_value("valid_pings", std::to_string(snapshot.valid_pings)),
     key_value("last_ping_age_s", std::to_string(snapshot.seconds_since_last_ping)),
-    key_value("last_rx_age_s", std::to_string(snapshot.seconds_since_last_rx)),
-    key_value("reported_detection_count", std::to_string(snapshot.reported_detection_count)),
-    key_value("stored_detection_count", std::to_string(snapshot.stored_detection_count)),
-    key_value("truncated", snapshot.truncated ? "true" : "false"),
-    key_value("truncated_pings", std::to_string(snapshot.truncated_pings)),
-    key_value("reconnect_count", std::to_string(snapshot.reconnect_count)),
     key_value("checksum_errors", std::to_string(snapshot.checksum_errors)),
     key_value("malformed_packets", std::to_string(snapshot.malformed_packets)),
-    key_value("unknown_ids", std::to_string(snapshot.unknown_ids)),
-    key_value("rx_bytes", std::to_string(snapshot.rx_bytes)),
-    key_value("tx_bytes", std::to_string(snapshot.tx_bytes)),
-    key_value("last_errno", std::to_string(snapshot.last_errno)),
   };
+
+  if (debug_) {
+    status.values.insert(
+      status.values.end(), {
+        key_value("valid_pings", std::to_string(snapshot.valid_pings)),
+        key_value("last_rx_age_s", std::to_string(snapshot.seconds_since_last_rx)),
+        key_value("reported_detection_count", std::to_string(snapshot.reported_detection_count)),
+        key_value("stored_detection_count", std::to_string(snapshot.stored_detection_count)),
+        key_value("truncated", snapshot.truncated ? "true" : "false"),
+        key_value("truncated_pings", std::to_string(snapshot.truncated_pings)),
+        key_value("reconnect_count", std::to_string(snapshot.reconnect_count)),
+        key_value("unknown_ids", std::to_string(snapshot.unknown_ids)),
+        key_value("rx_bytes", std::to_string(snapshot.rx_bytes)),
+        key_value("tx_bytes", std::to_string(snapshot.tx_bytes)),
+        key_value("last_errno", std::to_string(snapshot.last_errno)),
+      });
+  }
 
   diagnostic_msgs::msg::DiagnosticArray array;
   array.header.stamp = get_node()->get_clock()->now();

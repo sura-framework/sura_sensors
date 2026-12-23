@@ -1,5 +1,6 @@
 #include "sura_sensors/broadcasters/magnetometer_broadcaster.hpp"
 
+#include <cmath>
 #include <array>
 #include <memory>
 #include <pluginlib/class_list_macros.hpp>
@@ -103,6 +104,11 @@ controller_interface::return_type MagnetometerBroadcaster::update(
   }
 
   if (state_interfaces_.size() != 5) {
+    return controller_interface::return_type::OK;
+  }
+
+  // A sensor that is down has NaN in its states: do not publish it.
+  if (!std::isfinite(state_interfaces_[0].get_value())) {
     return controller_interface::return_type::OK;
   }
 

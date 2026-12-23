@@ -92,17 +92,19 @@ private:
     double seconds_since_last_ping{0.0};
   };
 
-  static std::vector<std::string> state_names(const std::string & sensor_name);
+  static std::vector<std::string> state_names(const std::string & sensor_name, bool debug);
   static uint64_t read_u64(double hi, double lo);
   static uint64_t read_counter(double value);
   std::string resolve_topic(const std::string & value) const;
   void publish_latest();
-  void publish_ping_and_points(const Snapshot & snapshot);
+  void publish_points(const Snapshot & snapshot);
+  void publish_ping(const Snapshot & snapshot);
   void publish_attitude(const Snapshot & snapshot);
   void publish_water(const Snapshot & snapshot);
   void publish_diagnostics(const Snapshot & snapshot);
 
   std::size_t expected_state_count_{0};
+  bool debug_{false};
   std::string sensor_name_;
   std::string frame_id_;
   std::string points_topic_;
