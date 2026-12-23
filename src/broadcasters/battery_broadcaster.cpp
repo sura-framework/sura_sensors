@@ -147,7 +147,8 @@ controller_interface::return_type BatteryBroadcaster::update(
   msg.header.frame_id = frame_id_;
   msg.voltage = static_cast<float>(voltage);
   msg.current = static_cast<float>(current);
-  msg.percentage = static_cast<float>(percentage);
+  msg.percentage = static_cast<float>(
+    std::isfinite(percentage) ? percentage : battery_percentage(voltage));
   msg.present = present > 0.5;
   msg.power_supply_status =
     sensor_msgs::msg::BatteryState::POWER_SUPPLY_STATUS_DISCHARGING;

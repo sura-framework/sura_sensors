@@ -38,6 +38,9 @@ private:
 
   double position_covariance_{0.0};
 
+  bool use_accuracy_{false};
+  std::size_t expected_interfaces() const { return use_accuracy_ ? 7u : 4u; }
+
   rclcpp_lifecycle::LifecyclePublisher<sensor_msgs::msg::NavSatFix>::SharedPtr publisher_;
 };
 
