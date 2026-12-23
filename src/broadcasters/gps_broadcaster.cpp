@@ -3,6 +3,7 @@
 #include <pluginlib/class_list_macros.hpp>
 
 #include <cmath>
+#include <vector>
 #include <exception>
 
 namespace sura_sensors
@@ -15,6 +16,7 @@ controller_interface::CallbackReturn GpsBroadcaster::on_init()
     auto_declare<std::string>("frame_id", "gps_frame");
     auto_declare<std::string>("topic_name", "sensors/gps/fix");
     auto_declare<double>("position_covariance", 0.0);
+    auto_declare<bool>("use_accuracy", false);
   } catch (const std::exception &) {
     return controller_interface::CallbackReturn::ERROR;
   } catch (...) {
@@ -34,15 +36,22 @@ controller_interface::InterfaceConfiguration
 GpsBroadcaster::state_interface_configuration() const
 {
   const auto sensor_name = get_node()->get_parameter("sensor_name").as_string();
+  const bool use_accuracy = get_node()->get_parameter("use_accuracy").as_bool();
 
-  return {
-    controller_interface::interface_configuration_type::INDIVIDUAL,
-    {
-      sensor_name + "/gps.latitude",
-      sensor_name + "/gps.longitude",
-      sensor_name + "/gps.altitude",
-      sensor_name + "/gps.valid",
-    }};
+  std::vector<std::string> names = {
+    sensor_name + "/gps.latitude",
+    sensor_name + "/gps.longitude",
+    sensor_name + "/gps.altitude",
+    sensor_name + "/gps.valid",
+  };
+
+  if (use_accuracy) {
+    names.push_back(sensor_name + "/gps.h_acc");
+    names.push_back(sensor_name + "/gps.v_acc");
+    names.push_back(sensor_name + "/gps.carr_soln");
+  }
+
+  return {controller_interface::interface_configuration_type::INDIVIDUAL, names};
 }
 
 controller_interface::CallbackReturn GpsBroadcaster::on_configure(
@@ -52,6 +61,7 @@ controller_interface::CallbackReturn GpsBroadcaster::on_configure(
   frame_id_ = get_node()->get_parameter("frame_id").as_string();
   topic_name_ = get_node()->get_parameter("topic_name").as_string();
   position_covariance_ = get_node()->get_parameter("position_covariance").as_double();
+  use_accuracy_ = get_node()->get_parameter("use_accuracy").as_bool();
 
   if (!std::isfinite(position_covariance_) || position_covariance_ < 0.0) {
     position_covariance_ = 0.0;
@@ -70,7 +80,7 @@ controller_interface::CallbackReturn GpsBroadcaster::on_activate(
     return controller_interface::CallbackReturn::ERROR;
   }
 
-  if (state_interfaces_.size() != 4) {
+  if (state_interfaces_.size() != expected_interfaces()) {
     return controller_interface::CallbackReturn::ERROR;
   }
 
@@ -96,7 +106,7 @@ controller_interface::return_type GpsBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  if (state_interfaces_.size() != 4) {
+  if (state_interfaces_.size() != expected_interfaces()) {
     return controller_interface::return_type::OK;
   }
 
@@ -113,26 +123,45 @@ controller_interface::return_type GpsBroadcaster::update(
   msg.longitude = longitude;
   msg.altitude = altitude;
 
+  const bool has_fix = valid > 0.5;
+
   msg.status.status =
-    valid > 0.5 ?
+    has_fix ?
     sensor_msgs::msg::NavSatStatus::STATUS_FIX :
     sensor_msgs::msg::NavSatStatus::STATUS_NO_FIX;
-
   msg.status.service = sensor_msgs::msg::NavSatStatus::SERVICE_GPS;
 
-  msg.position_covariance[0] = position_covariance_;
-  msg.position_covariance[1] = 0.0;
-  msg.position_covariance[2] = 0.0;
-  msg.position_covariance[3] = 0.0;
-  msg.position_covariance[4] = position_covariance_;
-  msg.position_covariance[5] = 0.0;
-  msg.position_covariance[6] = 0.0;
-  msg.position_covariance[7] = 0.0;
-  msg.position_covariance[8] = position_covariance_;
-  msg.position_covariance_type =
-    position_covariance_ > 0.0 ?
-    sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_APPROXIMATED :
-    sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_UNKNOWN;
+  msg.position_covariance.fill(0.0);
+
+  double h_acc = 0.0;
+  double v_acc = 0.0;
+
+  if (use_accuracy_) {
+    h_acc = state_interfaces_[4].get_value();
+    v_acc = state_interfaces_[5].get_value();
+    const double carr_soln = state_interfaces_[6].get_value();
+
+    // carrSoln: 0 = sin RTK, 1 = float, 2 = fixed
+    if (has_fix && carr_soln >= 0.5) {
+      msg.status.status = sensor_msgs::msg::NavSatStatus::STATUS_GBAS_FIX;
+    }
+  }
+
+  if (h_acc > 0.0 && v_acc > 0.0 && std::isfinite(h_acc) && std::isfinite(v_acc)) {
+    msg.position_covariance[0] = h_acc * h_acc;
+    msg.position_covariance[4] = h_acc * h_acc;
+    msg.position_covariance[8] = v_acc * v_acc;
+    msg.position_covariance_type =
+      sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_DIAGONAL_KNOWN;
+  } else {
+    msg.position_covariance[0] = position_covariance_;
+    msg.position_covariance[4] = position_covariance_;
+    msg.position_covariance[8] = position_covariance_;
+    msg.position_covariance_type =
+      position_covariance_ > 0.0 ?
+      sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_APPROXIMATED :
+      sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_UNKNOWN;
+  }
 
   publisher_->publish(msg);
 
