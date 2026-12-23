@@ -1,5 +1,7 @@
 #include "sura_sensors/broadcasters/altimeter_blueboat_broadcaster.hpp"
 
+#include <memory>
+
 #include <pluginlib/class_list_macros.hpp>
 
 namespace sura_sensors
@@ -48,7 +50,6 @@ AltimeterBlueboatBroadcaster::state_interface_configuration() const
 controller_interface::CallbackReturn AltimeterBlueboatBroadcaster::on_configure(
   const rclcpp_lifecycle::State &)
 {
-  sensor_name_ = get_node()->get_parameter("sensor_name").as_string();
   frame_id_ = get_node()->get_parameter("frame_id").as_string();
   topic_name_ = get_node()->get_parameter("topic_name").as_string();
 
@@ -57,8 +58,8 @@ controller_interface::CallbackReturn AltimeterBlueboatBroadcaster::on_configure(
   max_range_ = get_node()->get_parameter("max_range").as_double();
   use_sensor_limits_ = get_node()->get_parameter("use_sensor_limits").as_bool();
 
-  publisher_ = get_node()->create_publisher<sensor_msgs::msg::Range>(
-    topic_name_, rclcpp::SystemDefaultsQoS());
+  publisher_ = std::make_shared<SensorPublisher<sensor_msgs::msg::Range>>(
+    get_node(), topic_name_, rclcpp::SystemDefaultsQoS());
 
   return controller_interface::CallbackReturn::SUCCESS;
 }
@@ -101,7 +102,7 @@ controller_interface::return_type AltimeterBlueboatBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  sensor_msgs::msg::Range msg;
+  auto & msg = publisher_->message();
   msg.header.stamp = time;
   msg.header.frame_id = frame_id_;
 
@@ -113,7 +114,7 @@ controller_interface::return_type AltimeterBlueboatBroadcaster::update(
   msg.max_range = use_sensor_limits_ && sensor_max_range > 0.0 ? sensor_max_range : max_range_;
   msg.range = state_interfaces_[0].get_value();
 
-  publisher_->publish(msg);
+  publisher_->publish();
 
   return controller_interface::return_type::OK;
 }

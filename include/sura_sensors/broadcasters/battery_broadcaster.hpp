@@ -3,9 +3,10 @@
 #include <string>
 
 #include <controller_interface/controller_interface.hpp>
-#include <rclcpp_lifecycle/lifecycle_publisher.hpp>
 #include <rclcpp_lifecycle/state.hpp>
 #include <sensor_msgs/msg/battery_state.hpp>
+
+#include "sura_sensors/broadcasters/sensor_publisher.hpp"
 
 namespace sura_sensors
 {
@@ -35,12 +36,11 @@ public:
 private:
   double battery_percentage(double voltage) const;
 
-  std::string sensor_name_;
   std::string frame_id_;
   std::string topic_name_;
   int cell_count_{4};
 
-  rclcpp_lifecycle::LifecyclePublisher<sensor_msgs::msg::BatteryState>::SharedPtr publisher_;
+  SensorPublisher<sensor_msgs::msg::BatteryState>::SharedPtr publisher_;
 };
 
 }  // namespace sura_sensors

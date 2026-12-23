@@ -4,8 +4,9 @@
 
 #include <controller_interface/controller_interface.hpp>
 #include <geometry_msgs/msg/twist_with_covariance_stamped.hpp>
-#include <rclcpp_lifecycle/lifecycle_publisher.hpp>
 #include <rclcpp_lifecycle/state.hpp>
+
+#include "sura_sensors/broadcasters/sensor_publisher.hpp"
 
 namespace sura_sensors
 {
@@ -33,7 +34,6 @@ public:
     const rclcpp::Duration & period) override;
 
 private:
-  std::string sensor_name_;
   std::string frame_id_;
   std::string topic_name_;
 
@@ -41,9 +41,7 @@ private:
   double max_linear_velocity_covariance_{999.0};
   double angular_velocity_covariance_{99999.0};
 
-  rclcpp_lifecycle::LifecyclePublisher<
-    geometry_msgs::msg::TwistWithCovarianceStamped
-  >::SharedPtr publisher_;
+  SensorPublisher<geometry_msgs::msg::TwistWithCovarianceStamped>::SharedPtr publisher_;
 
   bool has_last_logged_publish_{false};
   double last_logged_vx_{0.0};

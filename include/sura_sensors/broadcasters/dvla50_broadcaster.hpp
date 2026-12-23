@@ -3,9 +3,10 @@
 #include <string>
 
 #include <controller_interface/controller_interface.hpp>
-#include <rclcpp_lifecycle/lifecycle_publisher.hpp>
 #include <rclcpp_lifecycle/state.hpp>
 #include <sura_msgs/msg/dvl.hpp>
+
+#include "sura_sensors/broadcasters/sensor_publisher.hpp"
 
 namespace sura_sensors
 {
@@ -33,11 +34,10 @@ public:
     const rclcpp::Duration & period) override;
 
 private:
-  std::string sensor_name_;
   std::string frame_id_;
   std::string topic_name_;
 
-  rclcpp_lifecycle::LifecyclePublisher<sura_msgs::msg::DVL>::SharedPtr publisher_;
+  SensorPublisher<sura_msgs::msg::DVL>::SharedPtr publisher_;
 
   bool has_last_logged_publish_{false};
   double last_logged_vx_{0.0};

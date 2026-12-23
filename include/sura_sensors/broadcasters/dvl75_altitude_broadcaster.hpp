@@ -3,9 +3,10 @@
 #include <string>
 
 #include <controller_interface/controller_interface.hpp>
-#include <rclcpp_lifecycle/lifecycle_publisher.hpp>
 #include <rclcpp_lifecycle/state.hpp>
 #include <sensor_msgs/msg/range.hpp>
+
+#include "sura_sensors/broadcasters/sensor_publisher.hpp"
 
 namespace sura_sensors
 {
@@ -33,7 +34,6 @@ public:
     const rclcpp::Duration & period) override;
 
 private:
-  std::string sensor_name_;
   std::string frame_id_;
   std::string topic_name_;
 
@@ -41,7 +41,7 @@ private:
   double min_range_{0.05};
   double max_range_{50.0};
 
-  rclcpp_lifecycle::LifecyclePublisher<sensor_msgs::msg::Range>::SharedPtr publisher_;
+  SensorPublisher<sensor_msgs::msg::Range>::SharedPtr publisher_;
 };
 
 }  // namespace sura_sensors

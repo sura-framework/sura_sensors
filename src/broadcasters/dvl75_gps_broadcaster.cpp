@@ -1,5 +1,7 @@
 #include "sura_sensors/broadcasters/dvl75_gps_broadcaster.hpp"
 
+#include <memory>
+
 #include <pluginlib/class_list_macros.hpp>
 
 #include <cmath>
@@ -50,7 +52,6 @@ Dvl75GpsBroadcaster::state_interface_configuration() const
 controller_interface::CallbackReturn Dvl75GpsBroadcaster::on_configure(
   const rclcpp_lifecycle::State &)
 {
-  sensor_name_ = get_node()->get_parameter("sensor_name").as_string();
   frame_id_ = get_node()->get_parameter("frame_id").as_string();
   topic_name_ = get_node()->get_parameter("topic_name").as_string();
 
@@ -61,10 +62,8 @@ controller_interface::CallbackReturn Dvl75GpsBroadcaster::on_configure(
     position_covariance_ = 0.0;
   }
 
-  publisher_ =
-    get_node()->create_publisher<sensor_msgs::msg::NavSatFix>(
-      topic_name_,
-      rclcpp::SystemDefaultsQoS());
+  publisher_ = std::make_shared<SensorPublisher<sensor_msgs::msg::NavSatFix>>(
+    get_node(), topic_name_, rclcpp::SystemDefaultsQoS());
 
   return controller_interface::CallbackReturn::SUCCESS;
 }
@@ -112,7 +111,7 @@ controller_interface::return_type Dvl75GpsBroadcaster::update(
   const double altitude = state_interfaces_[2].get_value();
   const double valid = state_interfaces_[3].get_value();
 
-  sensor_msgs::msg::NavSatFix msg;
+  auto & msg = publisher_->message();
   msg.header.stamp = time;
   msg.header.frame_id = frame_id_;
 
@@ -144,7 +143,7 @@ controller_interface::return_type Dvl75GpsBroadcaster::update(
     sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_APPROXIMATED :
     sensor_msgs::msg::NavSatFix::COVARIANCE_TYPE_UNKNOWN;
 
-  publisher_->publish(msg);
+  publisher_->publish();
 
   return controller_interface::return_type::OK;
 }

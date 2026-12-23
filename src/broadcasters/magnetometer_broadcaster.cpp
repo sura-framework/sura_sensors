@@ -1,6 +1,7 @@
 #include "sura_sensors/broadcasters/magnetometer_broadcaster.hpp"
 
 #include <array>
+#include <memory>
 #include <pluginlib/class_list_macros.hpp>
 #include <rclcpp/rclcpp.hpp>
 
@@ -45,17 +46,16 @@ MagnetometerBroadcaster::state_interface_configuration() const
 controller_interface::CallbackReturn MagnetometerBroadcaster::on_configure(
   const rclcpp_lifecycle::State &)
 {
-  sensor_name_ = get_node()->get_parameter("sensor_name").as_string();
   frame_id_ = get_node()->get_parameter("frame_id").as_string();
   topic_name_ = get_node()->get_parameter("topic_name").as_string();
 
-  publisher_ = get_node()->create_publisher<sensor_msgs::msg::MagneticField>(
-    topic_name_, rclcpp::SystemDefaultsQoS());
+  publisher_ = std::make_shared<SensorPublisher<sensor_msgs::msg::MagneticField>>(
+    get_node(), topic_name_, rclcpp::SystemDefaultsQoS());
 
   RCLCPP_INFO(
     get_node()->get_logger(),
     "Configured MagnetometerBroadcaster: sensor_name='%s', frame_id='%s', topic='%s'",
-    sensor_name_.c_str(),
+    get_node()->get_parameter("sensor_name").as_string().c_str(),
     frame_id_.c_str(),
     topic_name_.c_str());
 
@@ -106,7 +106,7 @@ controller_interface::return_type MagnetometerBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  sensor_msgs::msg::MagneticField msg;
+  auto & msg = publisher_->message();
   msg.header.stamp.sec = static_cast<int32_t>(state_interfaces_[3].get_value());
   msg.header.stamp.nanosec = static_cast<uint32_t>(state_interfaces_[4].get_value());
   if (msg.header.stamp.sec == 0 && msg.header.stamp.nanosec == 0) {
@@ -121,17 +121,19 @@ controller_interface::return_type MagnetometerBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  has_last_sample_time_ = true;
-  last_sample_time_sec_ = msg.header.stamp.sec;
-  last_sample_time_nanosec_ = msg.header.stamp.nanosec;
-
   msg.header.frame_id = frame_id_;
 
   msg.magnetic_field.x = state_interfaces_[0].get_value();
   msg.magnetic_field.y = state_interfaces_[1].get_value();
   msg.magnetic_field.z = state_interfaces_[2].get_value();
 
-  publisher_->publish(msg);
+  // If the previous sample is still being sent, this one is tried again in the next cycle.
+  if (publisher_->publish()) {
+    has_last_sample_time_ = true;
+    last_sample_time_sec_ = msg.header.stamp.sec;
+    last_sample_time_nanosec_ = msg.header.stamp.nanosec;
+  }
+
   return controller_interface::return_type::OK;
 }
 

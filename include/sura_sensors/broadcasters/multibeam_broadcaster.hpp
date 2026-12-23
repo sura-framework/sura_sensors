@@ -102,6 +102,7 @@ private:
   void publish_water(const Snapshot & snapshot);
   void publish_diagnostics(const Snapshot & snapshot);
 
+  std::size_t expected_state_count_{0};
   std::string sensor_name_;
   std::string frame_id_;
   std::string points_topic_;

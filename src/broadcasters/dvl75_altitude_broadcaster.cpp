@@ -1,5 +1,7 @@
 #include "sura_sensors/broadcasters/dvl75_altitude_broadcaster.hpp"
 
+#include <memory>
+
 #include <pluginlib/class_list_macros.hpp>
 
 namespace sura_sensors
@@ -43,7 +45,6 @@ Dvl75AltitudeBroadcaster::state_interface_configuration() const
 controller_interface::CallbackReturn Dvl75AltitudeBroadcaster::on_configure(
   const rclcpp_lifecycle::State &)
 {
-  sensor_name_ = get_node()->get_parameter("sensor_name").as_string();
   frame_id_ = get_node()->get_parameter("frame_id").as_string();
   topic_name_ = get_node()->get_parameter("topic_name").as_string();
 
@@ -51,8 +52,8 @@ controller_interface::CallbackReturn Dvl75AltitudeBroadcaster::on_configure(
   min_range_ = get_node()->get_parameter("min_range").as_double();
   max_range_ = get_node()->get_parameter("max_range").as_double();
 
-  publisher_ = get_node()->create_publisher<sensor_msgs::msg::Range>(
-    topic_name_, rclcpp::SystemDefaultsQoS());
+  publisher_ = std::make_shared<SensorPublisher<sensor_msgs::msg::Range>>(
+    get_node(), topic_name_, rclcpp::SystemDefaultsQoS());
 
   return controller_interface::CallbackReturn::SUCCESS;
 }
@@ -93,7 +94,7 @@ controller_interface::return_type Dvl75AltitudeBroadcaster::update(
 
   const double altitude = state_interfaces_[0].get_value();
 
-  sensor_msgs::msg::Range msg;
+  auto & msg = publisher_->message();
   msg.header.stamp = time;
   msg.header.frame_id = frame_id_;
 
@@ -103,7 +104,7 @@ controller_interface::return_type Dvl75AltitudeBroadcaster::update(
   msg.max_range = max_range_;
   msg.range = altitude;
 
-  publisher_->publish(msg);
+  publisher_->publish();
 
   return controller_interface::return_type::OK;
 }

@@ -3,9 +3,10 @@
 #include <string>
 
 #include <controller_interface/controller_interface.hpp>
-#include <rclcpp_lifecycle/lifecycle_publisher.hpp>
 #include <rclcpp_lifecycle/state.hpp>
 #include <std_msgs/msg/bool.hpp>
+
+#include "sura_sensors/broadcasters/sensor_publisher.hpp"
 
 namespace sura_sensors
 {
@@ -33,10 +34,9 @@ public:
     const rclcpp::Duration & period) override;
 
 private:
-  std::string sensor_name_;
   std::string topic_name_;
 
-  rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Bool>::SharedPtr publisher_;
+  SensorPublisher<std_msgs::msg::Bool>::SharedPtr publisher_;
 };
 
 }  // namespace sura_sensors

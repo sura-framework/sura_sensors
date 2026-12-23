@@ -1,5 +1,7 @@
 #include "sura_sensors/broadcasters/leak_broadcaster.hpp"
 
+#include <memory>
+
 #include <pluginlib/class_list_macros.hpp>
 #include <rclcpp/rclcpp.hpp>
 
@@ -52,16 +54,15 @@ LeakBroadcaster::state_interface_configuration() const
 controller_interface::CallbackReturn LeakBroadcaster::on_configure(
   const rclcpp_lifecycle::State &)
 {
-  sensor_name_ = get_node()->get_parameter("sensor_name").as_string();
   topic_name_ = get_node()->get_parameter("topic_name").as_string();
 
-  publisher_ = get_node()->create_publisher<std_msgs::msg::Bool>(
-    topic_name_, rclcpp::SystemDefaultsQoS());
+  publisher_ = std::make_shared<SensorPublisher<std_msgs::msg::Bool>>(
+    get_node(), topic_name_, rclcpp::SystemDefaultsQoS());
 
   RCLCPP_INFO(
     get_node()->get_logger(),
     "Configured LeakBroadcaster: sensor_name='%s', topic='%s'",
-    sensor_name_.c_str(),
+    get_node()->get_parameter("sensor_name").as_string().c_str(),
     topic_name_.c_str());
 
   return controller_interface::CallbackReturn::SUCCESS;
@@ -129,9 +130,9 @@ controller_interface::return_type LeakBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  std_msgs::msg::Bool msg;
+  auto & msg = publisher_->message();
   msg.data = leak > 0.5;
-  publisher_->publish(msg);
+  publisher_->publish();
 
   return controller_interface::return_type::OK;
 }

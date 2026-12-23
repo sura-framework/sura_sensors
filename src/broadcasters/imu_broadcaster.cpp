@@ -1,5 +1,7 @@
 #include "sura_sensors/broadcasters/imu_broadcaster.hpp"
 
+#include <memory>
+
 #include <pluginlib/class_list_macros.hpp>
 
 namespace sura_sensors
@@ -50,12 +52,11 @@ ImuBroadcaster::state_interface_configuration() const
 controller_interface::CallbackReturn ImuBroadcaster::on_configure(
   const rclcpp_lifecycle::State &)
 {
-  sensor_name_ = get_node()->get_parameter("sensor_name").as_string();
   frame_id_ = get_node()->get_parameter("frame_id").as_string();
   topic_name_ = get_node()->get_parameter("topic_name").as_string();
 
-  publisher_ = get_node()->create_publisher<sensor_msgs::msg::Imu>(
-    topic_name_, rclcpp::SystemDefaultsQoS());
+  publisher_ = std::make_shared<SensorPublisher<sensor_msgs::msg::Imu>>(
+    get_node(), topic_name_, rclcpp::SystemDefaultsQoS());
 
   return controller_interface::CallbackReturn::SUCCESS;
 }
@@ -97,7 +98,7 @@ controller_interface::return_type ImuBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  sensor_msgs::msg::Imu msg;
+  auto & msg = publisher_->message();
   msg.header.stamp.sec = static_cast<int32_t>(state_interfaces_[10].get_value());
   msg.header.stamp.nanosec = static_cast<uint32_t>(state_interfaces_[11].get_value());
   if (msg.header.stamp.sec == 0 && msg.header.stamp.nanosec == 0) {
@@ -111,10 +112,6 @@ controller_interface::return_type ImuBroadcaster::update(
   {
     return controller_interface::return_type::OK;
   }
-
-  has_last_sample_time_ = true;
-  last_sample_time_sec_ = msg.header.stamp.sec;
-  last_sample_time_nanosec_ = msg.header.stamp.nanosec;
 
   msg.header.frame_id = frame_id_;
 
@@ -131,7 +128,13 @@ controller_interface::return_type ImuBroadcaster::update(
   msg.linear_acceleration.y = state_interfaces_[8].get_value();
   msg.linear_acceleration.z = state_interfaces_[9].get_value();
 
-  publisher_->publish(msg);
+  // If the previous sample is still being sent, this one is tried again in the next cycle.
+  if (publisher_->publish()) {
+    has_last_sample_time_ = true;
+    last_sample_time_sec_ = msg.header.stamp.sec;
+    last_sample_time_nanosec_ = msg.header.stamp.nanosec;
+  }
+
   return controller_interface::return_type::OK;
 }
 

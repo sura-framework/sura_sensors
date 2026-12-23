@@ -3,8 +3,9 @@
 #include <string>
 
 #include <controller_interface/controller_interface.hpp>
-#include <rclcpp_lifecycle/lifecycle_publisher.hpp>
 #include <sensor_msgs/msg/nav_sat_fix.hpp>
+
+#include "sura_sensors/broadcasters/sensor_publisher.hpp"
 
 namespace sura_sensors
 {
@@ -32,7 +33,6 @@ public:
     const rclcpp::Duration & period) override;
 
 private:
-  std::string sensor_name_;
   std::string frame_id_;
   std::string topic_name_;
 
@@ -41,7 +41,7 @@ private:
   bool use_accuracy_{false};
   std::size_t expected_interfaces() const { return use_accuracy_ ? 7u : 4u; }
 
-  rclcpp_lifecycle::LifecyclePublisher<sensor_msgs::msg::NavSatFix>::SharedPtr publisher_;
+  SensorPublisher<sensor_msgs::msg::NavSatFix>::SharedPtr publisher_;
 };
 
 }  // namespace sura_sensors

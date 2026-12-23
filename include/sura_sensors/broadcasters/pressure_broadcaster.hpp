@@ -4,8 +4,9 @@
 #include <string>
 
 #include <controller_interface/controller_interface.hpp>
-#include <rclcpp_lifecycle/lifecycle_publisher.hpp>
 #include <sensor_msgs/msg/fluid_pressure.hpp>
+
+#include "sura_sensors/broadcasters/sensor_publisher.hpp"
 
 namespace sura_sensors
 {
@@ -33,15 +34,12 @@ public:
     const rclcpp::Duration & period) override;
 
 private:
-  std::string sensor_name_;
   std::string frame_id_;
   std::string topic_name_;
 
   double pressure_variance_{0.0};
 
-  rclcpp_lifecycle::LifecyclePublisher<
-    sensor_msgs::msg::FluidPressure
-  >::SharedPtr publisher_;
+  SensorPublisher<sensor_msgs::msg::FluidPressure>::SharedPtr publisher_;
 };
 
 }  // namespace sura_sensors

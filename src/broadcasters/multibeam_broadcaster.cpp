@@ -139,11 +139,12 @@ controller_interface::CallbackReturn MultibeamBroadcaster::on_configure(
 controller_interface::CallbackReturn MultibeamBroadcaster::on_activate(
   const rclcpp_lifecycle::State &)
 {
-  if (state_interfaces_.size() != state_names(sensor_name_).size()) {
+  expected_state_count_ = state_names(sensor_name_).size();
+  if (state_interfaces_.size() != expected_state_count_) {
     RCLCPP_ERROR(
       get_node()->get_logger(),
       "MultibeamBroadcaster expected %zu state interfaces, got %zu",
-      state_names(sensor_name_).size(),
+      expected_state_count_,
       state_interfaces_.size());
     return controller_interface::CallbackReturn::ERROR;
   }
@@ -181,7 +182,7 @@ controller_interface::return_type MultibeamBroadcaster::update(
   const rclcpp::Time & time,
   const rclcpp::Duration &)
 {
-  if (state_interfaces_.size() != state_names(sensor_name_).size()) {
+  if (state_interfaces_.size() != expected_state_count_) {
     return controller_interface::return_type::OK;
   }
 
@@ -238,8 +239,11 @@ controller_interface::return_type MultibeamBroadcaster::update(
   snapshot.seconds_since_last_rx = value_at(state_interfaces_, i++);
   snapshot.seconds_since_last_ping = value_at(state_interfaces_, i++);
 
-  std::lock_guard<std::mutex> lock(snapshot_mutex_);
-  latest_snapshot_ = snapshot;
+  // If the timer is reading the snapshot right now, it will be updated in the next cycle.
+  const std::unique_lock<std::mutex> lock(snapshot_mutex_, std::try_to_lock);
+  if (lock.owns_lock()) {
+    latest_snapshot_ = snapshot;
+  }
   return controller_interface::return_type::OK;
 }
 

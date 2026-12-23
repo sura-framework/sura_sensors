@@ -1,5 +1,7 @@
 #include "sura_sensors/broadcasters/dvla50_broadcaster.hpp"
 
+#include <memory>
+
 #include <pluginlib/class_list_macros.hpp>
 
 #include <cmath>
@@ -77,12 +79,11 @@ DvlA50Broadcaster::state_interface_configuration() const
 controller_interface::CallbackReturn DvlA50Broadcaster::on_configure(
   const rclcpp_lifecycle::State &)
 {
-  sensor_name_ = get_node()->get_parameter("sensor_name").as_string();
   frame_id_ = get_node()->get_parameter("frame_id").as_string();
   topic_name_ = get_node()->get_parameter("topic_name").as_string();
 
-  publisher_ = get_node()->create_publisher<sura_msgs::msg::DVL>(
-    topic_name_, rclcpp::SensorDataQoS());
+  publisher_ = std::make_shared<SensorPublisher<sura_msgs::msg::DVL>>(
+    get_node(), topic_name_, rclcpp::SensorDataQoS());
 
   return controller_interface::CallbackReturn::SUCCESS;
 }
@@ -124,7 +125,7 @@ controller_interface::return_type DvlA50Broadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  sura_msgs::msg::DVL msg;
+  auto & msg = publisher_->message();
   msg.header.stamp = time;
   msg.header.frame_id = frame_id_;
 
@@ -138,6 +139,7 @@ controller_interface::return_type DvlA50Broadcaster::update(
   msg.time = state_interfaces_[7].get_value();
   msg.form = "json";
 
+  msg.beams.clear();
   msg.beams.reserve(4);
   size_t index = 9;
   for (size_t i = 0; i < 4; ++i) {
@@ -151,7 +153,7 @@ controller_interface::return_type DvlA50Broadcaster::update(
     msg.beams.push_back(beam);
   }
 
-  publisher_->publish(msg);
+  publisher_->publish();
   return controller_interface::return_type::OK;
 }
 

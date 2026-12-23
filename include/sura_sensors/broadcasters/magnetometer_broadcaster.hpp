@@ -9,6 +9,8 @@
 #include <rclcpp_lifecycle/node_interfaces/lifecycle_node_interface.hpp>
 #include <sensor_msgs/msg/magnetic_field.hpp>
 
+#include "sura_sensors/broadcasters/sensor_publisher.hpp"
+
 namespace sura_sensors
 {
 
@@ -44,7 +46,7 @@ private:
   int32_t last_sample_time_sec_{0};
   uint32_t last_sample_time_nanosec_{0};
 
-  rclcpp_lifecycle::LifecyclePublisher<sensor_msgs::msg::MagneticField>::SharedPtr publisher_;
+  SensorPublisher<sensor_msgs::msg::MagneticField>::SharedPtr publisher_;
 };
 
 }  // namespace sura_sensors

@@ -1,5 +1,7 @@
 #include "sura_sensors/broadcasters/pressure_broadcaster.hpp"
 
+#include <memory>
+
 #include <pluginlib/class_list_macros.hpp>
 #include <rclcpp/rclcpp.hpp>
 
@@ -56,7 +58,6 @@ PressureBroadcaster::state_interface_configuration() const
 controller_interface::CallbackReturn PressureBroadcaster::on_configure(
   const rclcpp_lifecycle::State &)
 {
-  sensor_name_ = get_node()->get_parameter("sensor_name").as_string();
   frame_id_ = get_node()->get_parameter("frame_id").as_string();
   topic_name_ = get_node()->get_parameter("topic_name").as_string();
 
@@ -71,16 +72,14 @@ controller_interface::CallbackReturn PressureBroadcaster::on_configure(
     pressure_variance_ = 0.0;
   }
 
-  publisher_ =
-    get_node()->create_publisher<sensor_msgs::msg::FluidPressure>(
-      topic_name_,
-      rclcpp::SystemDefaultsQoS());
+  publisher_ = std::make_shared<SensorPublisher<sensor_msgs::msg::FluidPressure>>(
+    get_node(), topic_name_, rclcpp::SystemDefaultsQoS());
 
   RCLCPP_INFO(
     get_node()->get_logger(),
     "Configured PressureBroadcaster: sensor_name='%s', frame_id='%s', topic='%s', "
     "pressure_variance=%.6f",
-    sensor_name_.c_str(),
+    get_node()->get_parameter("sensor_name").as_string().c_str(),
     frame_id_.c_str(),
     topic_name_.c_str(),
     pressure_variance_);
@@ -150,14 +149,14 @@ controller_interface::return_type PressureBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  sensor_msgs::msg::FluidPressure msg;
+  auto & msg = publisher_->message();
   msg.header.stamp = time;
   msg.header.frame_id = frame_id_;
 
   msg.fluid_pressure = pressure_pa;
   msg.variance = pressure_variance_;
 
-  publisher_->publish(msg);
+  publisher_->publish();
 
   return controller_interface::return_type::OK;
 }

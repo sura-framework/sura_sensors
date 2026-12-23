@@ -1,5 +1,7 @@
 #include "sura_sensors/broadcasters/dvla50_twist_stamped_broadcaster.hpp"
 
+#include <memory>
+
 #include <pluginlib/class_list_macros.hpp>
 
 #include <algorithm>
@@ -53,7 +55,6 @@ DvlA50TwistStampedBroadcaster::state_interface_configuration() const
 controller_interface::CallbackReturn DvlA50TwistStampedBroadcaster::on_configure(
   const rclcpp_lifecycle::State &)
 {
-  sensor_name_ = get_node()->get_parameter("sensor_name").as_string();
   frame_id_ = get_node()->get_parameter("frame_id").as_string();
   topic_name_ = get_node()->get_parameter("topic_name").as_string();
 
@@ -82,10 +83,8 @@ controller_interface::CallbackReturn DvlA50TwistStampedBroadcaster::on_configure
     angular_velocity_covariance_ = 99999.0;
   }
 
-  publisher_ =
-    get_node()->create_publisher<geometry_msgs::msg::TwistWithCovarianceStamped>(
-      topic_name_,
-      rclcpp::SensorDataQoS());
+  publisher_ = std::make_shared<SensorPublisher<geometry_msgs::msg::TwistWithCovarianceStamped>>(
+    get_node(), topic_name_, rclcpp::SensorDataQoS());
 
   return controller_interface::CallbackReturn::SUCCESS;
 }
@@ -139,7 +138,7 @@ controller_interface::return_type DvlA50TwistStampedBroadcaster::update(
     min_linear_velocity_covariance_,
     max_linear_velocity_covariance_);
 
-  geometry_msgs::msg::TwistWithCovarianceStamped msg;
+  auto & msg = publisher_->message();
   msg.header.stamp = time;
   msg.header.frame_id = frame_id_;
 
@@ -163,7 +162,7 @@ controller_interface::return_type DvlA50TwistStampedBroadcaster::update(
   msg.twist.covariance[28] = angular_velocity_covariance_;
   msg.twist.covariance[35] = angular_velocity_covariance_;
 
-  publisher_->publish(msg);
+  publisher_->publish();
   return controller_interface::return_type::OK;
 }
 

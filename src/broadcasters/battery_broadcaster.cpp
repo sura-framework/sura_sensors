@@ -5,6 +5,7 @@
 #include <cmath>
 #include <exception>
 #include <limits>
+#include <memory>
 #include <pluginlib/class_list_macros.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <string>
@@ -59,7 +60,6 @@ BatteryBroadcaster::state_interface_configuration() const
 controller_interface::CallbackReturn BatteryBroadcaster::on_configure(
   const rclcpp_lifecycle::State &)
 {
-  sensor_name_ = get_node()->get_parameter("sensor_name").as_string();
   frame_id_ = get_node()->get_parameter("frame_id").as_string();
   topic_name_ = get_node()->get_parameter("topic_name").as_string();
   cell_count_ = get_node()->get_parameter("cell_count").as_int();
@@ -72,13 +72,13 @@ controller_interface::CallbackReturn BatteryBroadcaster::on_configure(
     cell_count_ = 4;
   }
 
-  publisher_ = get_node()->create_publisher<sensor_msgs::msg::BatteryState>(
-    topic_name_, rclcpp::SystemDefaultsQoS());
+  publisher_ = std::make_shared<SensorPublisher<sensor_msgs::msg::BatteryState>>(
+    get_node(), topic_name_, rclcpp::SystemDefaultsQoS());
 
   RCLCPP_INFO(
     get_node()->get_logger(),
     "Configured BatteryBroadcaster: sensor_name='%s', frame_id='%s', topic='%s', cell_count=%d",
-    sensor_name_.c_str(),
+    get_node()->get_parameter("sensor_name").as_string().c_str(),
     frame_id_.c_str(),
     topic_name_.c_str(),
     cell_count_);
@@ -140,7 +140,7 @@ controller_interface::return_type BatteryBroadcaster::update(
   const double current = state_interfaces_[1].get_value();
   const double present = state_interfaces_[2].get_value();
 
-  sensor_msgs::msg::BatteryState msg;
+  auto & msg = publisher_->message();
   msg.header.stamp = time;
   msg.header.frame_id = frame_id_;
   msg.voltage = static_cast<float>(voltage);
@@ -162,7 +162,7 @@ controller_interface::return_type BatteryBroadcaster::update(
       sensor_msgs::msg::BatteryState::POWER_SUPPLY_HEALTH_UNKNOWN;
   }
 
-  publisher_->publish(msg);
+  publisher_->publish();
 
   return controller_interface::return_type::OK;
 }
