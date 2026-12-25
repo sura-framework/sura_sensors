@@ -1,4 +1,5 @@
 #include "sura_sensors/broadcasters/battery_broadcaster.hpp"
+#include "sura_sensors/broadcasters/state_value.hpp"
 
 #include <algorithm>
 #include <array>
@@ -136,9 +137,9 @@ controller_interface::return_type BatteryBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  const double voltage = state_interfaces_[0].get_value();
-  const double current = state_interfaces_[1].get_value();
-  const double present = state_interfaces_[2].get_value();
+  const double voltage = state_value(state_interfaces_[0]);
+  const double current = state_value(state_interfaces_[1]);
+  const double present = state_value(state_interfaces_[2]);
 
   auto & msg = publisher_->message();
   msg.header.stamp = time;

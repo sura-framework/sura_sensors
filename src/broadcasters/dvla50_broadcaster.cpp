@@ -1,4 +1,5 @@
 #include "sura_sensors/broadcasters/dvla50_broadcaster.hpp"
+#include "sura_sensors/broadcasters/state_value.hpp"
 
 #include <memory>
 
@@ -129,14 +130,14 @@ controller_interface::return_type DvlA50Broadcaster::update(
   msg.header.stamp = time;
   msg.header.frame_id = frame_id_;
 
-  msg.velocity.x = state_interfaces_[0].get_value();
-  msg.velocity.y = state_interfaces_[1].get_value();
-  msg.velocity.z = state_interfaces_[2].get_value();
-  msg.fom = state_interfaces_[3].get_value();
-  msg.altitude = state_interfaces_[4].get_value();
-  msg.velocity_valid = state_interfaces_[5].get_value() > 0.5;
-  msg.status = static_cast<int64_t>(std::llround(state_interfaces_[6].get_value()));
-  msg.time = state_interfaces_[7].get_value();
+  msg.velocity.x = state_value(state_interfaces_[0]);
+  msg.velocity.y = state_value(state_interfaces_[1]);
+  msg.velocity.z = state_value(state_interfaces_[2]);
+  msg.fom = state_value(state_interfaces_[3]);
+  msg.altitude = state_value(state_interfaces_[4]);
+  msg.velocity_valid = state_value(state_interfaces_[5]) > 0.5;
+  msg.status = static_cast<int64_t>(std::llround(state_value(state_interfaces_[6])));
+  msg.time = state_value(state_interfaces_[7]);
   msg.form = "json";
 
   msg.beams.clear();
@@ -144,12 +145,12 @@ controller_interface::return_type DvlA50Broadcaster::update(
   size_t index = 9;
   for (size_t i = 0; i < 4; ++i) {
     sura_msgs::msg::DVLBeam beam;
-    beam.id = static_cast<int64_t>(std::llround(state_interfaces_[index++].get_value()));
-    beam.velocity = state_interfaces_[index++].get_value();
-    beam.distance = state_interfaces_[index++].get_value();
-    beam.rssi = state_interfaces_[index++].get_value();
-    beam.nsd = state_interfaces_[index++].get_value();
-    beam.valid = state_interfaces_[index++].get_value() > 0.5;
+    beam.id = static_cast<int64_t>(std::llround(state_value(state_interfaces_[index++])));
+    beam.velocity = state_value(state_interfaces_[index++]);
+    beam.distance = state_value(state_interfaces_[index++]);
+    beam.rssi = state_value(state_interfaces_[index++]);
+    beam.nsd = state_value(state_interfaces_[index++]);
+    beam.valid = state_value(state_interfaces_[index++]) > 0.5;
     msg.beams.push_back(beam);
   }
 

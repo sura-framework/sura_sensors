@@ -1,4 +1,5 @@
 #include "sura_sensors/broadcasters/dvla50_twist_stamped_broadcaster.hpp"
+#include "sura_sensors/broadcasters/state_value.hpp"
 
 #include <memory>
 
@@ -126,10 +127,10 @@ controller_interface::return_type DvlA50TwistStampedBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  const double vx = state_interfaces_[0].get_value();
-  const double vy = state_interfaces_[1].get_value();
-  const double vz = state_interfaces_[2].get_value();
-  const double fom = state_interfaces_[3].get_value();
+  const double vx = state_value(state_interfaces_[0]);
+  const double vy = state_value(state_interfaces_[1]);
+  const double vz = state_value(state_interfaces_[2]);
+  const double fom = state_value(state_interfaces_[3]);
 
   const double fom_covariance = std::isfinite(fom) && fom >= 0.0 ? fom * fom :
     max_linear_velocity_covariance_;

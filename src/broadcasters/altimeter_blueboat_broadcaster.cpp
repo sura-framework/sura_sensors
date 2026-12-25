@@ -1,4 +1,5 @@
 #include "sura_sensors/broadcasters/altimeter_blueboat_broadcaster.hpp"
+#include "sura_sensors/broadcasters/state_value.hpp"
 
 #include <memory>
 
@@ -108,11 +109,11 @@ controller_interface::return_type AltimeterBlueboatBroadcaster::update(
 
   msg.radiation_type = sensor_msgs::msg::Range::ULTRASOUND;
   msg.field_of_view = field_of_view_;
-  const double sensor_min_range = state_interfaces_[2].get_value();
-  const double sensor_max_range = state_interfaces_[3].get_value();
+  const double sensor_min_range = state_value(state_interfaces_[2]);
+  const double sensor_max_range = state_value(state_interfaces_[3]);
   msg.min_range = use_sensor_limits_ && sensor_min_range > 0.0 ? sensor_min_range : min_range_;
   msg.max_range = use_sensor_limits_ && sensor_max_range > 0.0 ? sensor_max_range : max_range_;
-  msg.range = state_interfaces_[0].get_value();
+  msg.range = state_value(state_interfaces_[0]);
 
   publisher_->publish();
 

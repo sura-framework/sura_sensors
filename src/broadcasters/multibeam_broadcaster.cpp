@@ -1,4 +1,5 @@
 #include "sura_sensors/broadcasters/multibeam_broadcaster.hpp"
+#include "sura_sensors/broadcasters/state_value.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -19,7 +20,7 @@ double value_at(
   const std::vector<hardware_interface::LoanedStateInterface> & interfaces,
   const std::size_t index)
 {
-  return interfaces[index].get_value();
+  return state_value(interfaces[index]);
 }
 
 uint32_t u32_value(const double value)

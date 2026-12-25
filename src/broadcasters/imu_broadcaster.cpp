@@ -1,4 +1,5 @@
 #include "sura_sensors/broadcasters/imu_broadcaster.hpp"
+#include "sura_sensors/broadcasters/state_value.hpp"
 
 #include <memory>
 
@@ -99,8 +100,8 @@ controller_interface::return_type ImuBroadcaster::update(
   }
 
   auto & msg = publisher_->message();
-  msg.header.stamp.sec = static_cast<int32_t>(state_interfaces_[10].get_value());
-  msg.header.stamp.nanosec = static_cast<uint32_t>(state_interfaces_[11].get_value());
+  msg.header.stamp.sec = static_cast<int32_t>(state_value(state_interfaces_[10]));
+  msg.header.stamp.nanosec = static_cast<uint32_t>(state_value(state_interfaces_[11]));
   if (msg.header.stamp.sec == 0 && msg.header.stamp.nanosec == 0) {
     msg.header.stamp = time;
   }
@@ -115,18 +116,18 @@ controller_interface::return_type ImuBroadcaster::update(
 
   msg.header.frame_id = frame_id_;
 
-  msg.orientation.x = state_interfaces_[0].get_value();
-  msg.orientation.y = state_interfaces_[1].get_value();
-  msg.orientation.z = state_interfaces_[2].get_value();
-  msg.orientation.w = state_interfaces_[3].get_value();
+  msg.orientation.x = state_value(state_interfaces_[0]);
+  msg.orientation.y = state_value(state_interfaces_[1]);
+  msg.orientation.z = state_value(state_interfaces_[2]);
+  msg.orientation.w = state_value(state_interfaces_[3]);
 
-  msg.angular_velocity.x = state_interfaces_[4].get_value();
-  msg.angular_velocity.y = state_interfaces_[5].get_value();
-  msg.angular_velocity.z = state_interfaces_[6].get_value();
+  msg.angular_velocity.x = state_value(state_interfaces_[4]);
+  msg.angular_velocity.y = state_value(state_interfaces_[5]);
+  msg.angular_velocity.z = state_value(state_interfaces_[6]);
 
-  msg.linear_acceleration.x = state_interfaces_[7].get_value();
-  msg.linear_acceleration.y = state_interfaces_[8].get_value();
-  msg.linear_acceleration.z = state_interfaces_[9].get_value();
+  msg.linear_acceleration.x = state_value(state_interfaces_[7]);
+  msg.linear_acceleration.y = state_value(state_interfaces_[8]);
+  msg.linear_acceleration.z = state_value(state_interfaces_[9]);
 
   // If the previous sample is still being sent, this one is tried again in the next cycle.
   if (publisher_->publish()) {

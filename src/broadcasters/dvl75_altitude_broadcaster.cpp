@@ -1,4 +1,5 @@
 #include "sura_sensors/broadcasters/dvl75_altitude_broadcaster.hpp"
+#include "sura_sensors/broadcasters/state_value.hpp"
 
 #include <memory>
 
@@ -92,7 +93,7 @@ controller_interface::return_type Dvl75AltitudeBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  const double altitude = state_interfaces_[0].get_value();
+  const double altitude = state_value(state_interfaces_[0]);
 
   auto & msg = publisher_->message();
   msg.header.stamp = time;

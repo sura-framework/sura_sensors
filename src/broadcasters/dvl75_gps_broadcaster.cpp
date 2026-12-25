@@ -1,4 +1,5 @@
 #include "sura_sensors/broadcasters/dvl75_gps_broadcaster.hpp"
+#include "sura_sensors/broadcasters/state_value.hpp"
 
 #include <memory>
 
@@ -106,10 +107,10 @@ controller_interface::return_type Dvl75GpsBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  const double latitude = state_interfaces_[0].get_value();
-  const double longitude = state_interfaces_[1].get_value();
-  const double altitude = state_interfaces_[2].get_value();
-  const double valid = state_interfaces_[3].get_value();
+  const double latitude = state_value(state_interfaces_[0]);
+  const double longitude = state_value(state_interfaces_[1]);
+  const double altitude = state_value(state_interfaces_[2]);
+  const double valid = state_value(state_interfaces_[3]);
 
   auto & msg = publisher_->message();
   msg.header.stamp = time;

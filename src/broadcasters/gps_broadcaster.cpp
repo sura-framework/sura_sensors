@@ -1,4 +1,5 @@
 #include "sura_sensors/broadcasters/gps_broadcaster.hpp"
+#include "sura_sensors/broadcasters/state_value.hpp"
 
 #include <memory>
 
@@ -111,10 +112,10 @@ controller_interface::return_type GpsBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  const double latitude = state_interfaces_[0].get_value();
-  const double longitude = state_interfaces_[1].get_value();
-  const double altitude = state_interfaces_[2].get_value();
-  const double valid = state_interfaces_[3].get_value();
+  const double latitude = state_value(state_interfaces_[0]);
+  const double longitude = state_value(state_interfaces_[1]);
+  const double altitude = state_value(state_interfaces_[2]);
+  const double valid = state_value(state_interfaces_[3]);
 
   auto & msg = publisher_->message();
   msg.header.stamp = time;
@@ -138,9 +139,9 @@ controller_interface::return_type GpsBroadcaster::update(
   double v_acc = 0.0;
 
   if (use_accuracy_) {
-    h_acc = state_interfaces_[4].get_value();
-    v_acc = state_interfaces_[5].get_value();
-    const double carr_soln = state_interfaces_[6].get_value();
+    h_acc = state_value(state_interfaces_[4]);
+    v_acc = state_value(state_interfaces_[5]);
+    const double carr_soln = state_value(state_interfaces_[6]);
 
     // carrSoln: 0 = sin RTK, 1 = float, 2 = fixed
     if (has_fix && carr_soln >= 0.5) {

@@ -1,4 +1,5 @@
 #include "sura_sensors/broadcasters/leak_broadcaster.hpp"
+#include "sura_sensors/broadcasters/state_value.hpp"
 
 #include <memory>
 
@@ -118,7 +119,7 @@ controller_interface::return_type LeakBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  const double leak = state_interfaces_[0].get_value();
+  const double leak = state_value(state_interfaces_[0]);
 
   if (!std::isfinite(leak)) {
     RCLCPP_WARN_THROTTLE(

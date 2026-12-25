@@ -1,4 +1,5 @@
 #include "sura_sensors/broadcasters/magnetometer_broadcaster.hpp"
+#include "sura_sensors/broadcasters/state_value.hpp"
 
 #include <array>
 #include <memory>
@@ -107,8 +108,8 @@ controller_interface::return_type MagnetometerBroadcaster::update(
   }
 
   auto & msg = publisher_->message();
-  msg.header.stamp.sec = static_cast<int32_t>(state_interfaces_[3].get_value());
-  msg.header.stamp.nanosec = static_cast<uint32_t>(state_interfaces_[4].get_value());
+  msg.header.stamp.sec = static_cast<int32_t>(state_value(state_interfaces_[3]));
+  msg.header.stamp.nanosec = static_cast<uint32_t>(state_value(state_interfaces_[4]));
   if (msg.header.stamp.sec == 0 && msg.header.stamp.nanosec == 0) {
     msg.header.stamp = time;
   }
@@ -123,9 +124,9 @@ controller_interface::return_type MagnetometerBroadcaster::update(
 
   msg.header.frame_id = frame_id_;
 
-  msg.magnetic_field.x = state_interfaces_[0].get_value();
-  msg.magnetic_field.y = state_interfaces_[1].get_value();
-  msg.magnetic_field.z = state_interfaces_[2].get_value();
+  msg.magnetic_field.x = state_value(state_interfaces_[0]);
+  msg.magnetic_field.y = state_value(state_interfaces_[1]);
+  msg.magnetic_field.z = state_value(state_interfaces_[2]);
 
   // If the previous sample is still being sent, this one is tried again in the next cycle.
   if (publisher_->publish()) {

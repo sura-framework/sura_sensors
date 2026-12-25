@@ -1,4 +1,5 @@
 #include "sura_sensors/broadcasters/dvl75_vel_broadcaster.hpp"
+#include "sura_sensors/broadcasters/state_value.hpp"
 
 #include <memory>
 
@@ -131,16 +132,16 @@ controller_interface::return_type DvlVelBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  const double vx = state_interfaces_[0].get_value();
-  const double vy = state_interfaces_[1].get_value();
-  const double vz = state_interfaces_[2].get_value();
+  const double vx = state_value(state_interfaces_[0]);
+  const double vy = state_value(state_interfaces_[1]);
+  const double vz = state_value(state_interfaces_[2]);
 
-  const double wx = state_interfaces_[3].get_value();
-  const double wy = state_interfaces_[4].get_value();
-  const double wz = state_interfaces_[5].get_value();
+  const double wx = state_value(state_interfaces_[3]);
+  const double wy = state_value(state_interfaces_[4]);
+  const double wz = state_value(state_interfaces_[5]);
 
   // Según la documentación del DVL-75, confidence viene en rango 0..100.
-  const double confidence = state_interfaces_[6].get_value();
+  const double confidence = state_value(state_interfaces_[6]);
   const double confidence_normalized = confidence / 100.0;
 
   const double linear_velocity_covariance =

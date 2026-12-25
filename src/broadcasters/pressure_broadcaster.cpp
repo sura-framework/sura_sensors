@@ -1,4 +1,5 @@
 #include "sura_sensors/broadcasters/pressure_broadcaster.hpp"
+#include "sura_sensors/broadcasters/state_value.hpp"
 
 #include <memory>
 
@@ -137,7 +138,7 @@ controller_interface::return_type PressureBroadcaster::update(
     return controller_interface::return_type::OK;
   }
 
-  const double pressure_pa = state_interfaces_[0].get_value();
+  const double pressure_pa = state_value(state_interfaces_[0]);
 
   if (!std::isfinite(pressure_pa) || pressure_pa < 0.0) {
     RCLCPP_WARN_THROTTLE(
